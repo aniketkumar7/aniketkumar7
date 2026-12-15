@@ -2,7 +2,7 @@
 Renders every README card into cards/*.svg from live GitHub data.
 Runs daily via .github/workflows/render-cards.yml (needs GITHUB_TOKEN; locally falls back to `gh auth token`).
 
-Design: dark terminal windows + editorial serif. Cards are opaque, so they read the same on
+Design: near-black terminal windows, Schibsted Grotesk + JetBrains Mono, one yellow accent. Cards are opaque, so they read the same on
 GitHub light and dark themes. Animations are SMIL (GitHub runs it inside <img> SVGs; no JS/CSS anims).
 
     python scripts/render.py
@@ -16,7 +16,6 @@ import subprocess
 import urllib.request
 from collections import Counter, OrderedDict
 
-from PIL import Image
 
 USER = "aniketkumar7"
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -24,12 +23,10 @@ OUT = os.path.join(ROOT, "cards")
 
 # ---- content you edit -------------------------------------------------------
 ROLE = "SOFTWARE ENGINEER @ CATALYZE-X"
-FIRST, LAST = "Aniket", "Kumar"
-TYPED = [
-    ("$ whoami", "full-stack engineer. API design -> backend -> polished UI."),
-    ("$ cat focus.txt", "scalable backends · clean UI/UX · developer tooling"),
-    ("$ cat now.txt", "legal-tech at Catalyze-X, side projects on weekends"),
-]
+FIRST = "Aniket"
+TAGLINE = "Aniket Kumar, full-stack engineer. I design APIs, build backends and ship polished UI."
+CHIPS = ["full-stack", "legal-tech", "dev tooling"]
+SITE = "view portfolio →"
 FOOTER = "loc: Uttar Pradesh, IN  ·  edu: B.Tech CSE '25  ·  offline: gaming"
 
 STACK = OrderedDict([
@@ -38,6 +35,7 @@ STACK = OrderedDict([
     ("backend", ["FastAPI", "Node.js", "Express", "MongoDB", "MySQL", "Redis", "Supabase", "Firebase"]),
     ("tools", ["Docker", "GitHub Actions", "AWS", "Vercel", "Linux", "Git", "Figma"]),
 ])
+DAILY = {"TypeScript", "Python", "React", "Next.js", "FastAPI", "MongoDB", "Docker"}
 
 # name on GitHub (None = private, card links to demo), card title, blurb, stack, demo
 FEATURED = [
@@ -54,10 +52,11 @@ FEATURED = [
 ]
 
 # ---- palette ----------------------------------------------------------------
-BG, BG2, PANEL, LINE = "#0b0e14", "#11151d", "#161b24", "#262c38"
-INK, MUTED, DIM = "#e6edf3", "#8b949e", "#4b5563"
-AMBER, BLUE, GREEN = "#ffb340", "#3b82f6", "#22c55e"
-HEAT = ["#171c26", "#4a3108", "#8a5a0c", "#d48b12", "#ffb84d"]
+BG, BG2, PANEL, LINE = "#0e0e11", "#15151a", "#17171c", "#26262d"
+INK, MUTED, DIM = "#f1f1ec", "#9d9da5", "#5c5c64"
+AMBER = GREEN = "#fff500"  # single accent: yellow
+SOFT = "#d8d39a"
+HEAT = ["#1e1e25", "#3a380f", "#6e6a12", "#b8b20c", "#fff500"]
 LANG_DOT = {"TypeScript": "#3178c6", "JavaScript": "#f1e05a", "Python": "#3572a5", "CSS": "#663399",
             "HTML": "#e34c26", "C++": "#f34b7d", "Jupyter Notebook": "#da5b0b"}
 W = 880
@@ -165,7 +164,8 @@ def fonts(*names):
     return "<style>" + "".join(rules) + \
         ".m{font-family:'mono',ui-monospace,Menlo,Consolas,monospace}" \
         ".mb{font-family:'mono-bold',ui-monospace,Menlo,Consolas,monospace;font-weight:700}" \
-        ".s{font-family:'serif',Georgia,serif}.si{font-family:'serif-italic',Georgia,serif;font-style:italic}</style>"
+        ".s{font-family:'sans',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-weight:500}" \
+        ".si{font-family:'sans-bold',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-weight:800}</style>"
 
 
 def svg(w, h, body, *font_names):
@@ -184,18 +184,6 @@ def window(w, h, title, inset=6):
             f'<line x1="{x}" y1="{y + 36}" x2="{x + ww}" y2="{y + 36}" stroke="{LINE}"/>{dots}'
             f'<text class="m" x="{w / 2}" y="{y + 22}" fill="{MUTED}" font-size="12" text-anchor="middle">'
             f'{esc(title)}</text>'), y + 36
-
-
-def typed(x, y, text, size, color, begin, cps=40, cls="m", uid="t"):
-    """Text revealed left->right like typing (clip wipe, stepped)."""
-    width = len(text) * size * 0.6 + 2
-    dur = max(len(text) / cps, 0.05)
-    return (f'<clipPath id="{uid}"><rect x="{x}" y="{y - size}" height="{size * 1.4}" width="0">'
-            f'<animate attributeName="width" from="0" to="{width:.1f}" begin="{begin:.2f}s" dur="{dur:.2f}s" '
-            f'calcMode="discrete" values="{";".join(f"{width * i / max(len(text), 1):.1f}" for i in range(len(text) + 1))}" '
-            f'fill="freeze"/></rect></clipPath>'
-            f'<text class="{cls}" x="{x}" y="{y}" fill="{color}" font-size="{size}" xml:space="preserve" '
-            f'clip-path="url(#{uid})">{esc(text)}</text>'), begin + dur
 
 
 def cursor(x, y, size, begin, color=AMBER):
@@ -227,21 +215,6 @@ def save(name, content):
 
 
 # ---- cards ------------------------------------------------------------------
-def ascii_rows(cols, rows):
-    """source-prepped.png is a light subject on black; brighter pixel -> denser char, black -> blank."""
-    im = Image.open(os.path.join(ROOT, "source-prepped.png")).convert("L").resize((cols, rows), Image.LANCZOS)
-    ramp = " .:-=+*#%@"
-    px = im.load()
-    out = []
-    for y in range(rows):
-        row = ""
-        for x in range(cols):
-            lum = (px[x, y] / 255) ** 0.9
-            row += " " if lum < 0.08 else ramp[min(len(ramp) - 1, int(lum * (len(ramp) - 1) + 0.5))]
-        out.append(row)
-    return out
-
-
 def hero():
     h = 480
     frame, top = window(W, h, f"{USER}@github: ~/readme")
@@ -249,52 +222,56 @@ def hero():
     x = 40
     b.append(f'<text class="m" x="{x}" y="{top + 44}" fill="{AMBER}" font-size="12" letter-spacing="1.5">'
              f'<tspan fill="{AMBER}">&#9656;</tspan> {esc(ROLE)}</text>')
-    b.append(f'<text class="s" x="{x - 4}" y="{top + 128}" fill="{INK}" font-size="92" opacity="0">{FIRST}{fade(0.1, 0.8)}</text>')
-    b.append(f'<text class="si" x="{x - 4}" y="{top + 206}" fill="{AMBER}" font-size="92" opacity="0">{LAST}{fade(0.4, 0.8)}</text>')
-    t, ly = 1.0, top + 248
-    for i, (cmd, out) in enumerate(TYPED):
-        m, t = typed(x, ly, cmd, 13, GREEN, t, uid=f"c{i}")
-        b.append(m)
-        m, t = typed(x, ly + 19, out, 13, INK, t + 0.15, cps=90, uid=f"o{i}")
-        b.append(m)
-        ly, t = ly + 44, t + 0.2
-    b.append(f'<text class="m" x="{x}" y="{ly}" fill="{GREEN}" font-size="13" opacity="0">${fade(t, 0.1)}</text>')
-    b.append(cursor(x + 14, ly, 13, t))
+    # "Hi, I'm" + name in a yellow box. Widths are advance widths measured from fonts/sans-bold.woff2
+    # (3.18em and 3.32em); remeasure if FIRST changes.
+    fs, ls, ny = 68, -2.4, top + 140
+    bx = x - 3 + 3.18 * fs + 7 * ls + 0.25 * fs
+    bw = 3.32 * fs + (len(FIRST) - 1) * ls + 26
+    b.append(f'<g opacity="0">{fade(0.1, 0.8)}'
+             f'<text class="si" x="{x - 3}" y="{ny}" fill="{INK}" font-size="{fs}" letter-spacing="{ls}">Hi, I&#8217;m</text>'
+             f'<rect x="{bx:.1f}" y="{ny - 58}" width="{bw:.1f}" height="76" rx="12" fill="{AMBER}"/>'
+             f'<text class="si" x="{bx + 12:.1f}" y="{ny}" fill="{BG}" font-size="{fs}" letter-spacing="{ls}">'
+             f'{esc(FIRST)}</text></g>')
+    for i, line in enumerate(wrap(TAGLINE, 44)):
+        b.append(f'<text class="s" x="{x}" y="{top + 194 + i * 28}" fill="{MUTED}" font-size="20" opacity="0">'
+                 f'{esc(line)}{fade(0.4 + i * 0.15)}</text>')
+    cx, cy = x, top + 274
+    for i, chip in enumerate(CHIPS):
+        cw = len(chip) * 8.4 + 30
+        b.append(f'<g opacity="0">{fade(0.9 + i * 0.1)}<rect x="{cx}" y="{cy}" width="{cw:.1f}" height="30" rx="15" '
+                 f'fill="{PANEL}" stroke="{LINE}"/><circle cx="{cx + 14}" cy="{cy + 15}" r="3" fill="{AMBER}"/>'
+                 f'<text class="m" x="{cx + 23}" y="{cy + 19.5}" fill="{INK}" font-size="13">{esc(chip)}</text></g>')
+        cx += cw + 8
+    pw = len(SITE) * 9.4 + 32
+    b.append(f'<g opacity="0">{fade(1.3)}<rect x="{x}" y="{cy + 44}" width="{pw:.1f}" height="34" rx="17" fill="{AMBER}"/>'
+             f'<text class="mb" x="{x + pw / 2:.1f}" y="{cy + 66}" fill="{BG}" font-size="14" text-anchor="middle">'
+             f'{esc(SITE)}</text></g>')
     b.append(f'<line x1="6" y1="{h - 42}" x2="{W - 6}" y2="{h - 42}" stroke="{LINE}"/>'
              f'<text class="m" x="{x}" y="{h - 19}" fill="{MUTED}" font-size="11.5">{esc(FOOTER)}</text>')
 
-    # ascii portrait, right side, printed row by row
-    cols, rows = 92, 49
-    aw = ah = 330
-    cw, ch = aw / cols, ah / rows
-    ax, ay = W - aw - 34, top + 12
-    rd = 4.0 / rows
-    for r, line in enumerate(ascii_rows(cols, rows)):
-        if not line.strip():
-            continue
-        yy = ay + r * ch
-        b.append(f'<clipPath id="a{r}"><rect x="{ax}" y="{yy:.1f}" height="{ch:.2f}" width="0">'
-                 f'<animate attributeName="width" from="0" to="{aw}" begin="{0.3 + r * rd:.2f}s" dur="{rd:.2f}s" '
-                 f'fill="freeze"/></rect></clipPath>'
-                 f'<text class="m" clip-path="url(#a{r})" x="{ax}" y="{yy + ch * 0.8:.1f}" fill="{INK}" opacity="0.92" '
-                 f'font-size="{ch * 0.95:.2f}" textLength="{aw}" lengthAdjust="spacingAndGlyphs" '
-                 f'xml:space="preserve">{esc(line)}</text>')
-    return svg(W, h, "".join(b), "mono", "serif", "serif-italic")
+    cx, cy, r = W - 190, top + 192, 140
+    b.append(f'<circle cx="{cx}" cy="{cy}" r="{r + 10}" fill="none" stroke="{AMBER}" stroke-width="2" opacity="0">'
+             f'{fade(0.4, 0.8)}</circle>{portrait_circle("portrait-bust.jpg", cx, cy, r)}')
+    return svg(W, h, "".join(b), "mono", "mono-bold", "sans", "sans-bold")
 
 
 def heatmap(days, total):
-    h = 300
+    h = 400
+    start = days[-1][0] - dt.timedelta(days=26 * 7)
+    start -= dt.timedelta(days=(start.weekday() + 1) % 7)  # back to sunday so weeks line up
+    days = [(d, c) for d, c in days if d >= start]
+    total = sum(c for _, c in days)
     frame, top = window(W, h, f"{USER}@github: ~/contributions.sh")
     b = [frame]
     x0 = 52
     b.append(f'<text class="m" x="40" y="{top + 34}" fill="{GREEN}" font-size="13">$ ./contributions.sh '
-             f'<tspan fill="{MUTED}">--last-year</tspan></text>')
+             f'<tspan fill="{MUTED}">--last-6-months</tspan></text>')
     b.append(f'<text class="s" x="40" y="{top + 74}" fill="{INK}" font-size="34">{total:,} contributions '
-             f'<tspan class="si" fill="{AMBER}">in the last year</tspan></text>')
+             f'<tspan class="si" fill="{AMBER}">in the last 6 months</tspan></text>')
     b.append(f'<text class="m" x="{W - 40}" y="{top + 34}" fill="{DIM}" font-size="11" text-anchor="end" '
              f'letter-spacing="1.5">REFRESHED DAILY</text>')
 
-    cell, gap = 11.5, 3.2
+    cell, gap = 24, 5
     gy = top + 104
     first = days[0][0]
     offset = (first.weekday() + 1) % 7  # sunday = row 0
@@ -305,14 +282,14 @@ def heatmap(days, total):
         lvl = 0 if c == 0 else min(4, 1 + int(3 * c / peak + 0.5)) if c < peak else 4
         weeks.setdefault(wk, []).append(
             f'<rect x="{x0 + wk * (cell + gap):.1f}" y="{gy + wd * (cell + gap):.1f}" width="{cell}" '
-            f'height="{cell}" rx="2.5" fill="{HEAT[lvl]}"/>')
+            f'height="{cell}" rx="5" fill="{HEAT[lvl]}"/>')
         if day.day == 1 or i == 0:
             b.append(f'<text class="m" x="{x0 + wk * (cell + gap):.1f}" y="{gy - 8}" fill="{MUTED}" '
-                     f'font-size="10">{day.strftime("%b")}</text>')
+                     f'font-size="11">{day.strftime("%b")}</text>')
     for wk, cells in weeks.items():
-        b.append(f'<g opacity="0">{"".join(cells)}{fade(0.2 + wk * 0.03, 0.35)}</g>')
+        b.append(f'<g opacity="0">{"".join(cells)}{fade(0.2 + wk * 0.05, 0.35)}</g>')
     for wd, lab in ((1, "Mon"), (3, "Wed"), (5, "Fri")):
-        b.append(f'<text class="m" x="{x0 - 8}" y="{gy + wd * (cell + gap) + 9}" fill="{DIM}" font-size="9.5" '
+        b.append(f'<text class="m" x="{x0 - 8}" y="{gy + wd * (cell + gap) + 16}" fill="{DIM}" font-size="10.5" '
                  f'text-anchor="end">{lab}</text>')
     ly = gy + 7 * (cell + gap) + 18
     lx = W - 40 - 5 * 14 - 34
@@ -320,7 +297,7 @@ def heatmap(days, total):
     for i, c in enumerate(HEAT):
         b.append(f'<rect x="{lx + i * 14}" y="{ly}" width="10" height="10" rx="2" fill="{c}"/>')
     b.append(f'<text class="m" x="{lx + 5 * 14 + 4}" y="{ly + 9}" fill="{DIM}" font-size="10">more</text>')
-    return svg(W, h, "".join(b), "mono", "serif", "serif-italic")
+    return svg(W, h, "".join(b), "mono", "sans", "sans-bold")
 
 
 def activity(st, total):
@@ -338,7 +315,7 @@ def activity(st, total):
     for i, ((y, m), c) in enumerate(months.items()):
         hh = max(3, maxh * c / peak) if c else 3
         x = bx + i * step
-        col = AMBER if c == peak else ("#2a3140" if c == 0 else "#cfd6df")
+        col = AMBER if c == peak else (LINE if c == 0 else SOFT)
         d = 0.3 + i * 0.07
         b.append(f'<rect x="{x}" y="{base}" width="{bw}" height="0" rx="3" fill="{col}">'
                  f'<animate attributeName="height" from="0" to="{hh:.1f}" begin="{d:.2f}s" dur="0.6s" fill="freeze" '
@@ -365,36 +342,67 @@ def activity(st, total):
                  f'<text class="m" x="{rx}" y="{y + 22}" fill="{MUTED}" font-size="11">{esc(lab)}</text></g>')
         if i < 2:
             b.append(f'<line x1="{rx}" y1="{y + 40}" x2="{W - 40}" y2="{y + 40}" stroke="{LINE}"/>')
-    return svg(W, h, "".join(b), "mono", "serif", "serif-italic")
+    return svg(W, h, "".join(b), "mono", "sans", "sans-bold")
 
 
 def block(name, color, ink, label, big, unit, desc):
-    w, h, p = W / 3, 210, 6
+    w, h, p = W / 2, 210, 6
     b = [f'<rect x="{p}" y="{p}" width="{w - 2 * p:.1f}" height="{h - 2 * p}" rx="14" fill="{color}"/>',
          f'<text class="mb" x="26" y="40" fill="{ink}" font-size="11" letter-spacing="1.8">{esc(label)}</text>',
          f'<text class="m" x="{w - 26:.1f}" y="40" fill="{ink}" font-size="13" text-anchor="end">&#8594;</text>',
-         f'<text class="si" x="24" y="112" fill="{ink}" font-size="50">{esc(big)}'
-         f'<tspan font-size="30"> {esc(unit)}</tspan></text>']
-    for i, line in enumerate(wrap(desc, 34)):
+         f'<text class="si" x="24" y="112" fill="{ink}" font-size="46" letter-spacing="-1.5">{esc(big)}'
+         f'<tspan class="s" font-size="24" letter-spacing="0"> {esc(unit)}</tspan></text>']
+    for i, line in enumerate(wrap(desc, 52)):
         b.append(f'<text class="m" x="26" y="{148 + i * 17}" fill="{ink}" font-size="11.5" opacity="0.92">{esc(line)}</text>')
-    save(name, svg(round(w, 2), h, "".join(b), "mono", "mono-bold", "serif-italic"))
+    save(name, svg(round(w, 2), h, "".join(b), "mono", "mono-bold", "sans", "sans-bold"))
 
 
-def stack():
-    h = 70 + 46 * len(STACK) + 30
+def stack(langs):
+    """Live language split bar (bytes across public repos) on top, then the hand-picked tool list.
+    Daily drivers get a yellow ring and dot, the rest stay grey."""
+    shades = ["#fff500", "#d8d39a", "#b8b20c", "#6e6a12", "#3a380f"]
+    total = sum(langs.values()) or 1
+    split = [(n, v / total) for n, v in langs.most_common(5)]
+    rest = 1 - sum(f for _, f in split)
+    if rest > 0.005:
+        split.append(("other", rest))
+    h = 160 + 46 * len(STACK) + 24
     frame, top = window(W, h, f"{USER}@github: ~/stack")
-    b = [frame, f'<text class="m" x="40" y="{top + 34}" fill="{GREEN}" font-size="13">$ ls ~/stack</text>']
-    y = top + 70
+    b = [frame, f'<text class="m" x="40" y="{top + 34}" fill="{GREEN}" font-size="13">$ ls ~/stack '
+                f'<tspan fill="{MUTED}">--by-code</tspan></text>']
 
+    bx, by, bw, gap = 40, top + 56, W - 80, 3
+    usable = bw - gap * (len(split) - 1)
+    x = bx
+    lx, ly = 40, by + 44
+    for i, (name, frac) in enumerate(split):
+        col = LINE if name == "other" else shades[i]
+        sw = max(usable * frac, 2)
+        d = 0.2 + i * 0.12
+        b.append(f'<rect x="{x:.1f}" y="{by}" width="0" height="14" rx="4" fill="{col}">'
+                 f'<animate attributeName="width" from="0" to="{sw:.1f}" begin="{d:.2f}s" dur="0.5s" fill="freeze" '
+                 f'calcMode="spline" keySplines="0.2 0.8 0.2 1" keyTimes="0;1"/></rect>')
+        x += sw + gap
+        pct = f"{frac * 100:.0f}%" if frac >= 0.01 else "<1%"
+        label = f"{name} {pct}"
+        b.append(f'<g opacity="0">{fade(d + 0.3)}<rect x="{lx}" y="{ly - 10}" width="10" height="10" rx="2" fill="{col}"/>'
+                 f'<text class="m" x="{lx + 16}" y="{ly}" fill="{INK}" font-size="12.5">{esc(name)} '
+                 f'<tspan fill="{MUTED}">{pct}</tspan></text></g>')
+        lx += len(label) * 7.5 + 40
+    b.append(f'<line x1="6" y1="{ly + 26}" x2="{W - 6}" y2="{ly + 26}" stroke="{LINE}"/>')
+
+    y = ly + 70
     for group, items in STACK.items():
-        b.append(f'<text class="m" x="40" y="{y + 5}" fill="{AMBER}" font-size="12.5">{group}/</text>')
+        b.append(f'<text class="m" x="40" y="{y + 5}" fill="{MUTED}" font-size="12.5">{group}/</text>')
         x = 160
         for it in items:
             pw = len(it) * 7.2 + 24
-            dot = LANG_DOT.get(it, MUTED)
-            b.append(f'<g><rect x="{x}" y="{y - 13}" width="{pw:.1f}" height="26" rx="13" '
-                     f'fill="{PANEL}" stroke="{LINE}"/><circle cx="{x + 12}" cy="{y}" r="3" fill="{dot}"/>'
-                     f'<text class="m" x="{x + 20}" y="{y + 4}" fill="{INK}" font-size="12">{esc(it)}</text></g>')
+            daily = it in DAILY
+            b.append(f'<g><rect x="{x}" y="{y - 13}" width="{pw:.1f}" height="26" rx="13" fill="{PANEL}" '
+                     f'stroke="{AMBER if daily else LINE}"/>'
+                     f'<circle cx="{x + 12}" cy="{y}" r="3" fill="{AMBER if daily else DIM}"/>'
+                     f'<text class="m" x="{x + 20}" y="{y + 4}" fill="{INK if daily else MUTED}" font-size="12">'
+                     f'{esc(it)}</text></g>')
             x += pw + 8
         y += 46
     return svg(W, h, "".join(b), "mono")
@@ -405,7 +413,7 @@ def strip(name, cmd, sub):
     b = [f'<rect x="6" y="6" width="{W - 12}" height="{h - 12}" rx="14" fill="{BG}" stroke="{LINE}"/>',
          f'<text class="m" x="34" y="{h / 2 + 5}" fill="{GREEN}" font-size="14">{esc(cmd)}</text>',
          f'<text class="si" x="{W - 34}" y="{h / 2 + 9}" fill="{INK}" font-size="28" text-anchor="end">{esc(sub)}</text>']
-    save(name, svg(W, h, "".join(b), "mono", "serif-italic"))
+    save(name, svg(W, h, "".join(b), "mono", "sans-bold"))
 
 
 def repo_card(i, gh_name, title, blurb, tech, demo, info, width):
@@ -427,14 +435,6 @@ def repo_card(i, gh_name, title, blurb, tech, demo, info, width):
     return svg(round(width, 2), h, "".join(b), "mono", "mono-bold")
 
 
-TIERS = ["C", "B", "A", "AA", "AAA", "S"]
-
-
-def tier(value, steps):
-    """steps = thresholds for C..S; returns index into TIERS or -1 if locked."""
-    return sum(value >= s for s in steps) - 1
-
-
 def img_b64(name):
     path = os.path.join(ROOT, name)
     if not os.path.exists(path):
@@ -445,7 +445,7 @@ def img_b64(name):
 
 
 def portrait_circle(name, cx, cy, r):
-    """Round illustrated portrait (already circular art) fitted into the rank ring, gently floating."""
+    """Round illustrated portrait (already circular art) clipped to a circle, gently floating."""
     data = img_b64(name)
     disc = f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{PANEL}"/>'
     if not data:
@@ -482,114 +482,7 @@ def footer():
              f'<text class="m" x="44" y="302" fill="{GREEN}" font-size="12.5">$<tspan fill="{INK}"> reply within a day</tspan></text>'
              f'{cursor(214, 302, 12.5, 0.5)}')
     b.append(f'</g><rect x="6" y="6" width="{W - 12}" height="{h - 12}" rx="14" fill="none" stroke="{LINE}"/>')
-    return svg(W, h, "".join(b), "mono", "serif", "serif-italic")
-
-
-def gh_stats(gh, st, total):
-    h = 300
-    frame, top = window(W, h, f"{USER}@github: ~/stats --all")
-    b = [frame, f'<text class="m" x="40" y="{top + 34}" fill="{GREEN}" font-size="13">$ gh api user '
-                f'<tspan fill="{MUTED}">| jq .stats</tspan></text>']
-    cells = [
-        (f"{gh['commits']:,}", "commits, last year"), (f"{gh['prs']}", "pull requests"),
-        (f"{gh['stars']}", "stars earned"), (f"{gh['contributed']}", "contributed to"),
-        (f"{gh['issues']}", "issues opened"), (f"{gh['forks']}", "forks of my repos"),
-        (f"{gh['languages']}", "languages written"), (f"{gh['followers']}", "followers"),
-    ]
-    for i, (big, lab) in enumerate(cells):
-        col, row = i % 4, i // 4
-        x, y = 40 + col * 140, top + 100 + row * 92
-        b.append(f'<g opacity="0">{fade(0.2 + i * 0.08)}'
-                 f'<text class="s" x="{x}" y="{y}" fill="{INK}" font-size="40">{big}</text>'
-                 f'<text class="m" x="{x}" y="{y + 22}" fill="{MUTED}" font-size="10.5">{esc(lab)}</text></g>')
-    b.append(f'<line x1="40" y1="{top + 145}" x2="580" y2="{top + 145}" stroke="{LINE}"/>')
-
-    # rank ring: each factor capped at 1 then weighted, so one huge number can't carry the grade
-    factors = [(gh["commits"], 1000, 3), (gh["prs"], 100, 2), (gh["stars"], 50, 2), (gh["issues"], 50, 1),
-               (gh["reviews"], 20, 1), (st["longest"], 60, 2), (gh["contributed"], 20, 1)]
-    score = sum(min(v / target, 1) * w for v, target, w in factors) / sum(w for *_, w in factors)
-    grade = next(g for t, g in ((0.9, "S"), (0.75, "A+"), (0.55, "A"), (0.4, "A-"), (0.28, "B+"), (0.15, "B"),
-                                (0, "C")) if score >= t)
-    pct = min(score / 0.9, 1)
-    cx, cy, r = 735, top + 118, 70
-    circ = 2 * 3.14159 * r
-    b.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{LINE}" stroke-width="10"/>'
-             f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{AMBER}" stroke-width="10" '
-             f'stroke-linecap="round" stroke-dasharray="{circ:.1f}" stroke-dashoffset="{circ:.1f}" '
-             f'transform="rotate(-90 {cx} {cy})"><animate attributeName="stroke-dashoffset" from="{circ:.1f}" '
-             f'to="{circ * (1 - pct):.1f}" begin="0.3s" dur="1.4s" fill="freeze" calcMode="spline" '
-             f'keySplines="0.2 0.8 0.2 1" keyTimes="0;1"/></circle>'
-             f'{portrait_circle("portrait-bust.jpg", cx, cy, r - 9)}'
-             f'<text class="m" x="{cx}" y="{cy + r + 34}" fill="{MUTED}" font-size="11" text-anchor="middle" '
-             f'letter-spacing="1.5">RANK · <tspan class="mb" fill="{AMBER}">{grade}</tspan></text>')
-    return svg(W, h, "".join(b), "mono", "serif", "serif-italic")
-
-
-def trophies(gh, st, repo_count):
-    items = [
-        ("COMMITS", gh["commits"], [1, 50, 200, 500, 1000, 2000], "commits"),
-        ("STREAK", st["longest"], [3, 7, 14, 30, 60, 100], "day streak"),
-        ("ACTIVE", st["active"], [30, 60, 120, 200, 300, 350], "active days"),
-        ("POLYGLOT", gh["languages"], [1, 3, 5, 7, 9, 12], "languages"),
-        ("SHIPPER", repo_count, [1, 5, 10, 20, 35, 50], "public repos"),
-        ("STARS", gh["stars"], [1, 5, 10, 30, 50, 100], "stars"),
-    ]
-    h = 320
-    frame, top = window(W, h, f"{USER}@github: ~/trophies")
-    # metal per tier: (light, dark). locked trophies render as a dim outline.
-    metal = {"C": ("#f0b47c", "#8a4f24"), "B": ("#f4f6fa", "#7d8794"), "A": ("#ffe08a", "#b07a12"),
-             "AA": ("#ffe08a", "#b07a12"), "AAA": ("#fff0b8", "#c98a0c"), "S": ("#fff6d6", "#ffb340")}
-    defs = "".join(f'<linearGradient id="m{g}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{lt}"/>'
-                   f'<stop offset="1" stop-color="{dk}"/></linearGradient>' for g, (lt, dk) in metal.items())
-    defs += (f'<radialGradient id="glow"><stop offset="0" stop-color="{AMBER}" stop-opacity="0.45"/>'
-             f'<stop offset="1" stop-color="{AMBER}" stop-opacity="0"/></radialGradient>')
-    bowl = "M8 4 H52 V18 C52 34 42 44 30 44 C18 44 8 34 8 18 Z"
-    b = [frame, f"<defs>{defs}</defs>",
-         f'<text class="m" x="40" y="{top + 34}" fill="{GREEN}" font-size="13">$ ls ~/trophies '
-         f'<tspan fill="{MUTED}">--sort=rank</tspan></text>']
-    bw = (W - 80 - 5 * 12) / 6
-    for i, (name, val, steps, unit) in enumerate(items):
-        t = tier(val, steps)
-        g = TIERS[t] if t >= 0 else None
-        nxt = f"next at {steps[t + 1]:,}" if t + 1 < len(steps) else "maxed out"
-        x, y = 40 + i * (bw + 12), top + 54
-        cx = x + bw / 2
-        fill = f"url(#m{g})" if g else "none"
-        stroke = "none" if g else DIM
-        dark = metal[g][1] if g else DIM
-        # cup drawn in a 60x66 box, scaled 1.05 and centred
-        ox, oy, s = cx - 31.5, y + 40, 1.05
-        cup = (f'<g transform="translate({ox:.1f} {oy}) scale({s})" stroke="{stroke}" stroke-width="1.5">'
-               f'<path d="M8 9 H2 C-1 9 -1 14 0 17 C2 25 6 28 11 29 M52 9 H58 C61 9 61 14 60 17 C58 25 54 28 49 29" '
-               f'fill="none" stroke="{dark if g else DIM}" stroke-width="3.2" stroke-linecap="round"/>'
-               f'<path d="{bowl}" fill="{fill}"/>'
-               f'<rect x="26" y="44" width="8" height="9" fill="{fill}"/>'
-               f'<rect x="18" y="53" width="24" height="5" rx="1.5" fill="{fill}"/>'
-               f'<rect x="13" y="58" width="34" height="8" rx="2" fill="{dark if g else "none"}"/>')
-        if g:
-            cup += (f'<rect x="8" y="4" width="44" height="3" fill="#ffffff" opacity="0.35"/>'
-                    f'<text class="si" x="30" y="{30 if len(g) < 3 else 29}" fill="{dark}" font-size="{17 if len(g) < 3 else 12}" '
-                    f'text-anchor="middle" stroke="none" opacity="0.85">{g}</text>'
-                    f'<clipPath id="cl{i}"><path d="{bowl}"/></clipPath>'
-                    f'<g clip-path="url(#cl{i})"><rect x="-20" y="0" width="9" height="50" fill="#ffffff" opacity="0.45" '
-                    f'transform="skewX(-20)"><animate attributeName="x" values="-20;80;80" keyTimes="0;0.25;1" '
-                    f'dur="4s" begin="{1 + i * 0.25:.2f}s" repeatCount="indefinite"/></rect></g>')
-        cup += "</g>"
-        glow = f'<circle cx="{cx:.1f}" cy="{y + 70}" r="52" fill="url(#glow)"/>' if g == "S" else ""
-        stars = "".join(
-            f'<path transform="translate({cx - 35 + k * 14:.1f} {y + 132}) scale(0.5)" '
-            f'd="M10 0 L12.9 6.9 L20 7.6 L14.6 12.3 L16.2 19.5 L10 15.7 L3.8 19.5 L5.4 12.3 L0 7.6 L7.1 6.9 Z" '
-            f'fill="{AMBER if k <= t else LINE}"/>' for k in range(6))
-        b.append(f'<g opacity="0">{fade(0.2 + i * 0.12)}'
-                 f'<rect x="{x:.1f}" y="{y}" width="{bw:.1f}" height="206" rx="12" fill="{PANEL}" '
-                 f'stroke="{AMBER if t >= 4 else LINE}"/>{glow}'
-                 f'<text class="mb" x="{cx:.1f}" y="{y + 24}" fill="{MUTED}" font-size="10" letter-spacing="1.4" '
-                 f'text-anchor="middle">{name}</text>{cup}{stars}'
-                 f'<text class="m" x="{cx:.1f}" y="{y + 170}" fill="{INK}" font-size="11" text-anchor="middle">'
-                 f'{val:,} {esc(unit)}</text>'
-                 f'<text class="m" x="{cx:.1f}" y="{y + 188}" fill="{DIM}" font-size="9.5" text-anchor="middle">'
-                 f'{nxt}</text></g>')
-    return svg(W, h, "".join(b), "mono", "mono-bold", "serif-italic")
+    return svg(W, h, "".join(b), "mono", "sans", "sans-bold")
 
 
 ICONS = {
@@ -610,35 +503,28 @@ def link_card(name, icon, color, label, handle):
          f'<text class="m" x="{w - 24:.1f}" y="40" fill="{MUTED}" font-size="14" text-anchor="end">&#8599;</text>',
          f'<text class="si" x="22" y="92" fill="{INK}" font-size="24">{esc(label)}</text>',
          f'<text class="m" x="22" y="110" fill="{MUTED}" font-size="10.5">{esc(handle)}</text>']
-    save(name, svg(round(w, 2), h, "".join(b), "mono", "serif-italic"))
+    save(name, svg(round(w, 2), h, "".join(b), "mono", "sans-bold"))
 
 
 def main():
     os.makedirs(OUT, exist_ok=True)
     days, total, repo_count, langs, repos, gh = fetch()
     st = compute(days)
-    top_lang, top_bytes = langs.most_common(1)[0]
-    pct = round(100 * top_bytes / sum(langs.values()))
-    others = ", ".join(n for n, _ in langs.most_common(4)[1:])
 
     save("hero.svg", hero())
     save("heatmap.svg", heatmap(days, total))
     save("activity.svg", activity(st, total))
-    save("gh-stats.svg", gh_stats(gh, st, total))
-    save("trophies.svg", trophies(gh, st, repo_count))
-    block("ship.svg", BLUE, "#ffffff", "SHIP", f"{repo_count}", "repos",
+    block("ship.svg", INK, BG, "SHIP", f"{repo_count}", "repos",
           "Public projects, most live on Vercel. Idea to deployed in a weekend.")
-    block("commit.svg", AMBER, "#1a1204", "COMMIT", f"{st['active']}", "days",
+    block("commit.svg", AMBER, BG, "COMMIT", f"{st['active']}", "days",
           f"Active in the last year. Longest streak: {st['longest']} days.")
-    block("stack.svg", GREEN, "#04140a", "STACK", f"{pct}%", top_lang,
-          f"Of the code across my public repos. Then {others}.")
-    save("stack-list.svg", stack())
+    save("stack-list.svg", stack(langs))
     strip("title-projects.svg", "$ ls ~/projects --featured", "What I've built")
     save("connect-scene.svg", footer())
     link_card("link-portfolio.svg", "globe", AMBER, "Portfolio", "modern-portfolio.vercel.app")
-    link_card("link-email.svg", "mail", GREEN, "Email", "aniketkumar639597@gmail")
-    link_card("link-linkedin.svg", "linkedin", BLUE, "LinkedIn", "in/aniketkumar07")
-    link_card("link-youtube.svg", "youtube", "#ff4d4d", "YouTube", "watch my builds")
+    link_card("link-email.svg", "mail", AMBER, "Email", "aniketkumar639597@gmail")
+    link_card("link-linkedin.svg", "linkedin", AMBER, "LinkedIn", "in/aniketkumar07")
+    link_card("link-youtube.svg", "youtube", AMBER, "YouTube", "watch my builds")
     for i, f in enumerate(FEATURED):
         width = W / 3 if i < 3 else W / 2
         save(f"repo-{i + 1}.svg", repo_card(i, *f, repos.get(f[0]), width))
